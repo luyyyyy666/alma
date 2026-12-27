@@ -166,6 +166,46 @@ func TestKeysLoadedToolsStayActive(t *testing.T) {
 	}
 }
 
+// A ToolSearch hit must not become an automatic pick of the whole MCP
+// server when the next reply's selections are read back one turn later.
+func TestToolSearchMCPAcrossTurns(t *testing.T) {
+	e := newTurnEnv(t)
+	e.exec(t, `INSERT INTO chat_threads VALUES ('t1', 0, '{"headless":true}')`)
+	e.snap = &mcpclient.Snapshot{Seq: 7, Servers: []mcpclient.ServerState{
+		{Name: "srv", Initialized: true, Tools: []*jsonx.Object{tool("other"), tool("echo")}},
+	}}
+	req := KeysRequest{
+		ThreadID: "t1", Auto: true, ToolKeys: anys("__auto__"),
+		EnabledMCPServerIDs: anys("srv"), MCPSeq: 7,
+		Catalog:         []string{"ToolSearch", "srv__other", "srv__echo"},
+		ToolSearchParts: parts(t, `[{"type":"tool-ToolSearch","state":"output-available","output":{"tools":[{"id":"srv__echo","type":"mcp"}]}}]`),
+	}
+	keys := func() *KeysResult {
+		t.Helper()
+		got, err := e.svc.Keys(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	// Replay a search even when the original row predates loadedTools.
+	second := keys()
+	row, err := json.Marshal(map[string]any{"autoSelectedTools": second.EffectiveToolKeys, "loadedTools": second.InitialActiveTools})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `INSERT INTO chat_messages VALUES ('m2','t1',2,?)`, string(row))
+	req.ToolSearchParts = nil // compaction removed the search result
+	third := keys()
+	if !reflect.DeepEqual(second.InitialActiveTools, third.InitialActiveTools) || !reflect.DeepEqual(third.InitialActiveTools, []string{"srv__echo", "ToolSearch"}) {
+		t.Fatalf("active after search = %v, next turn = %v", second.InitialActiveTools, third.InitialActiveTools)
+	}
+	req.Catalog = []string{"ToolSearch", "srv__other"}
+	if got := keys().InitialActiveTools; !reflect.DeepEqual(got, []string{"ToolSearch"}) {
+		t.Fatalf("after removal: %v", got)
+	}
+}
+
 func TestKeysExplicitHeadlessNoTools(t *testing.T) {
 	e := newTurnEnv(t)
 	e.exec(t, `INSERT INTO chat_threads VALUES ('t1', NULL, '{"headless":true}')`)

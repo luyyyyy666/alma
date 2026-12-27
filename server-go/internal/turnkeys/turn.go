@@ -16,6 +16,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/yetone/alma/server-go/internal/jsonx"
@@ -242,7 +243,16 @@ func (s *Service) Keys(ctx context.Context, req KeysRequest) (*KeysResult, error
 		return nil, err
 	}
 	for _, t := range discovered {
-		push(t)
+		// EffectiveToolKeys becomes autoSelectedTools. Replaying an MCP hit
+		// there would select its entire small server on the following turn.
+		// Keep only the hit active, subject to the current catalog below.
+		if req.Auto && !req.ACP && strings.Contains(t, "__") {
+			if !slices.Contains(loaded, t) {
+				loaded = append(loaded, t)
+			}
+		} else {
+			push(t)
+		}
 	}
 	res := &KeysResult{}
 	if !req.NoTools && !req.ACP {
