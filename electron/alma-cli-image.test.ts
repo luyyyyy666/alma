@@ -266,8 +266,8 @@ describe('alma image CLI', () => {
 
 // A fake Codex executable exercises the real CLI and selfie subprocess without
 // reading the developer's album, account or generated images.
-describe('local Codex image generation', () => {
-    async function fixture(mode = 'ok', adapter = 'codex-acp') {
+describe('Codex image generation', () => {
+    async function fixture(mode = 'ok', adapter = 'codex-acp', link?: Record<string, unknown>) {
         const home = await realpath(await mkdtemp(path.join(tmpdir(), 'alma-codex-test-')));
         const codexHome = path.join(home, 'custom codex home');
         const album = path.join(home, '.config/alma/selfies');
@@ -301,7 +301,8 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
             { mode: 0o755 }
         );
         const unexpected: string[] = [];
-        const server = createServer((req, res) => {
+        const requests: { url: string; headers: IncomingMessage['headers']; body: string }[] = [];
+        const server = createServer(async (req, res) => {
             if (req.url === '/api/settings') return sendJson(res, { imageGen: { model: 'local:gpt-image-2.6', aspectRatio: '3:2' } });
             if (req.url === '/api/providers') {
                 return sendJson(res, [
@@ -310,11 +311,31 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
                         type: 'acp',
                         enabled: mode !== 'disabled',
                         acpCommand: adapter,
+                        acpApiProviderId: link ? 'linked' : undefined,
                         acpArgs: adapter === 'npx' ? ['-y', '@agentclientprotocol/codex-acp@latest'] : [],
                         baseURL: url + '/v1',
                         apiKey: 'placeholder',
                     },
+                    ...(link
+                        ? [
+                              {
+                                  id: 'linked',
+                                  type: 'custom',
+                                  apiKey: 'linked-key,second-key',
+                                  baseURL: url + '/gateway/v1/',
+                                  customHeaders: JSON.stringify({ 'X-Route': 'linked' }),
+                                  ...link,
+                              },
+                          ]
+                        : []),
                 ]);
+            }
+            if (req.url?.startsWith('/gateway/v1/images')) {
+                const chunks: Buffer[] = [];
+                for await (const chunk of req) chunks.push(Buffer.from(chunk));
+                requests.push({ url: req.url, headers: req.headers, body: Buffer.concat(chunks).toString() });
+                if (mode === 'rejected') return res.writeHead(401).end('unauthorized');
+                return sendJson(res, { data: [{ b64_json: Buffer.from('API image').toString('base64') }] });
             }
             unexpected.push(req.url || '');
             res.writeHead(400).end();
@@ -339,6 +360,7 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
         };
         return {
             album,
+            requests,
             trace: async () => JSON.parse(await readFile(trace, 'utf8')),
             run: (...args: string[]) => execFileAsync(process.execPath, [cliPath, ...args], { cwd: home, env }),
             async close() {
@@ -348,6 +370,95 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
             },
         };
     }
+
+    it('uses the linked URL, key and headers while keeping the chosen image model', async () => {
+        const f = await fixture('ok', 'codex-acp', {});
+        try {
+            const { stdout } = await f.run('image', 'generate', 'a boat');
+            generatedPaths.push(stdout.trim());
+            expect(await readFile(stdout.trim(), 'utf8')).toBe('API image');
+            expect(f.requests).toHaveLength(1);
+            const request = f.requests[0];
+            expect(request.url).toBe('/gateway/v1/images/generations');
+            expect(request.headers.authorization).toBe('Bearer linked-key');
+            expect(request.headers['x-route']).toBe('linked');
+            expect(JSON.parse(request.body)).toEqual({ model: 'gpt-image-2.6', prompt: 'a boat', size: '1536x1024' });
+            await expect(f.trace()).rejects.toMatchObject({ code: 'ENOENT' });
+        } finally {
+            await f.close();
+        }
+    });
+
+    it('sends every selfie reference to the linked edits endpoint', async () => {
+        const f = await fixture('ok', 'npx', {});
+        try {
+            for (const file of ['first.jpg', 'second.png']) await writeFile(path.join(f.album, file), 'bytes-' + file);
+            const { stdout } = await f.run('selfie', 'take', 'at the beach');
+            generatedPaths.push(stdout.trim());
+            expect(f.requests).toHaveLength(1);
+            const request = f.requests[0];
+            expect(request.url).toBe('/gateway/v1/images/edits');
+            expect(request.headers.authorization).toBe('Bearer linked-key');
+            expect(request.body.match(/name="image\[\]"/g)).toHaveLength(2);
+            for (const text of ['gpt-image-2.6', 'at the beach', 'bytes-first.jpg', 'bytes-second.png']) expect(request.body).toContain(text);
+        } finally {
+            await f.close();
+        }
+    });
+
+    it('uses the OpenRouter image protocol when linked to OpenRouter', async () => {
+        const f = await fixture('ok', 'codex-acp', { type: 'openrouter' });
+        try {
+            const source = path.join(f.album, 'source.png');
+            await writeFile(source, 'original');
+            const { stdout } = await f.run('image', 'edit', source, 'turn blue');
+            generatedPaths.push(stdout.trim());
+            expect(f.requests[0].url).toBe('/gateway/v1/images');
+            expect(JSON.parse(f.requests[0].body).input_references[0].image_url.url).toBe(
+                'data:image/png;base64,' + Buffer.from('original').toString('base64')
+            );
+        } finally {
+            await f.close();
+        }
+    });
+
+    it.each([{ id: 'deleted' }, { enabled: false }, { apiKey: ' ' }, { baseURL: '' }, { type: 'acp' }])(
+        'rejects an invalid Codex link %j without sending images',
+        async link => {
+            const f = await fixture('ok', 'codex-acp', link);
+            try {
+                await expect(f.run('image', 'generate', 'a boat')).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining('Codex') });
+                expect(f.requests).toEqual([]);
+                await expect(f.trace()).rejects.toMatchObject({ code: 'ENOENT' });
+            } finally {
+                await f.close();
+            }
+        }
+    );
+
+    it('does not silently drop missing references for a linked provider', async () => {
+        const f = await fixture('ok', 'codex-acp', {});
+        try {
+            await expect(f.run('image', 'generate', 'a boat', '--reference', 'absent.jpg')).rejects.toMatchObject({
+                code: 1,
+                stderr: expect.stringContaining('Codex image input not found'),
+            });
+            expect(f.requests).toEqual([]);
+        } finally {
+            await f.close();
+        }
+    });
+
+    it('does not retry through the local login after the linked API rejects a request', async () => {
+        const f = await fixture('rejected', 'codex-acp', {});
+        try {
+            await expect(f.run('image', 'generate', 'a boat')).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining('401') });
+            expect(f.requests).toHaveLength(1);
+            await expect(f.trace()).rejects.toMatchObject({ code: 'ENOENT' });
+        } finally {
+            await f.close();
+        }
+    });
 
     it('keeps the agent model separate and returns only the new native image path', async () => {
         const f = await fixture();

@@ -41,10 +41,12 @@ not do what you intended — it will only add noise to the tool card.
 If the CLI reports a fallback to an automatic pick on stderr, tell the user
 which model actually ran.
 
-With local Codex CLI (ACP), Alma uses the signed-in Codex CLI and its native
-image tool. Codex chooses the underlying image model. The selected image model
-and aspect ratio are preferences. If Codex fails, report the error. Do not
-retry with another provider.
+When Codex CLI (ACP) has a linked API provider, Alma sends the selected image
+model and any references to that provider using its Base URL and API key.
+Without a link, Alma uses the signed-in Codex CLI and its native image tool.
+In native mode Codex chooses the underlying image model and treats the model
+and aspect ratio as preferences. If either route fails, report the error.
+Do not retry with another provider.
 
 ## List Available Models
 
