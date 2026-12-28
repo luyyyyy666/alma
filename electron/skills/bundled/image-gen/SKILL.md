@@ -38,9 +38,13 @@ message never mentioned a model, the command **drops your flag**, generates with
 the configured model, and says so on stderr. So a `--model` you volunteered will
 not do what you intended — it will only add noise to the tool card.
 
-If the configured model turns out to be unavailable, the command says so on
-stderr and falls back to an automatic pick — surface that to the user instead of
-passing the substitution off as what they asked for.
+If the CLI reports a fallback to an automatic pick on stderr, tell the user
+which model actually ran.
+
+With local Codex CLI (ACP), Alma uses the signed-in Codex CLI and its native
+image tool. Codex chooses the underlying image model. The selected image model
+and aspect ratio are preferences. If Codex fails, report the error. Do not
+retry with another provider.
 
 ## List Available Models
 

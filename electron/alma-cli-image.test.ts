@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -260,6 +260,153 @@ describe('alma image CLI', () => {
             expect(stderr).toContain('overrides the configured image model (openrouter:microsoft/mai-image-2.6)');
         } finally {
             await new Promise<void>((resolve, reject) => server.close(error => (error ? reject(error) : resolve())));
+        }
+    });
+});
+
+// A fake Codex executable exercises the real CLI and selfie subprocess without
+// reading the developer's album, account or generated images.
+describe('local Codex image generation', () => {
+    async function fixture(mode = 'ok', adapter = 'codex-acp') {
+        const home = await realpath(await mkdtemp(path.join(tmpdir(), 'alma-codex-test-')));
+        const codexHome = path.join(home, 'custom codex home');
+        const album = path.join(home, '.config/alma/selfies');
+        const trace = path.join(home, 'trace.json');
+        const other = path.join(codexHome, 'generated_images/other/old.png');
+        const exe = path.join(home, process.platform === 'win32' ? 'node_modules/@openai/codex/bin/codex.js' : 'codex');
+        await mkdir(path.dirname(exe), { recursive: true });
+        await mkdir(album, { recursive: true });
+        await mkdir(path.dirname(other), { recursive: true });
+        await writeFile(other, 'another turn');
+        await writeFile(
+            exe,
+            `#!/usr/bin/env node
+const fs = require('node:fs');
+const path = require('node:path');
+const env = process.env;
+const dir = path.join(env.CODEX_HOME, 'generated_images/current');
+fs.writeFileSync(env.TRACE, JSON.stringify({
+    args: process.argv.slice(2), input: fs.readFileSync(0, 'utf8'),
+    key: env.OPENAI_API_KEY, base: env.OPENAI_BASE_URL, codexKey: env.CODEX_API_KEY
+}));
+console.log(JSON.stringify({ type: 'thread.started', thread_id: 'current' }));
+if (env.MODE === 'failed') process.exit(1);
+console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: env.OTHER } }));
+if (env.MODE === 'ok') {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'exec-output.png'), 'new image');
+}
+console.log(JSON.stringify({ type: 'turn.completed' }));
+`,
+            { mode: 0o755 }
+        );
+        const unexpected: string[] = [];
+        const server = createServer((req, res) => {
+            if (req.url === '/api/settings') return sendJson(res, { imageGen: { model: 'local:gpt-image-2.6', aspectRatio: '3:2' } });
+            if (req.url === '/api/providers') {
+                return sendJson(res, [
+                    {
+                        id: 'local',
+                        type: 'acp',
+                        enabled: mode !== 'disabled',
+                        acpCommand: adapter,
+                        acpArgs: adapter === 'npx' ? ['-y', '@agentclientprotocol/codex-acp@latest'] : [],
+                        baseURL: url + '/v1',
+                        apiKey: 'placeholder',
+                    },
+                ]);
+            }
+            unexpected.push(req.url || '');
+            res.writeHead(400).end();
+        });
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        const address = server.address();
+        if (!address || typeof address === 'string') throw new Error('Test server did not bind to TCP');
+        const url = 'http://127.0.0.1:' + address.port;
+        const env = {
+            ...process.env,
+            HOME: home,
+            USERPROFILE: home,
+            CODEX_HOME: codexHome,
+            ALMA_API_URL: url,
+            TRACE: trace,
+            MODE: mode,
+            OTHER: other,
+            PATH: mode === 'uninstalled' ? album : home + path.delimiter + process.env.PATH,
+            OPENAI_API_KEY: 'ignored',
+            CODEX_API_KEY: 'ignored',
+            OPENAI_BASE_URL: 'ignored',
+        };
+        return {
+            album,
+            trace: async () => JSON.parse(await readFile(trace, 'utf8')),
+            run: (...args: string[]) => execFileAsync(process.execPath, [cliPath, ...args], { cwd: home, env }),
+            async close() {
+                server.close();
+                await rm(home, { recursive: true, force: true });
+                expect(unexpected).toEqual([]);
+            },
+        };
+    }
+
+    it('keeps the agent model separate and returns only the new native image path', async () => {
+        const f = await fixture();
+        try {
+            const { stdout } = await f.run('image', 'generate', 'a blue boat');
+            expect(await readFile(stdout.trim(), 'utf8')).toBe('new image');
+            const trace = await f.trace();
+            expect(trace.args).toEqual(expect.arrayContaining(['exec', '--ephemeral', '--json', 'read-only', 'image_generation']));
+            expect(trace.args).not.toContain('--model');
+            expect(trace.args).not.toContain('--image');
+            expect(trace.input).toContain('a blue boat');
+            expect(trace.input).toContain('3:2');
+            expect(Object.keys(trace).sort()).toEqual(['args', 'input']);
+        } finally {
+            await f.close();
+        }
+    });
+
+    it('passes the complete selfie selection as individual attachments through an npx adapter', async () => {
+        const f = await fixture('ok', 'npx');
+        try {
+            const refs = ['first face.jpg', 'second $(echo face).png'].map(name => path.join(f.album, name));
+            for (const ref of refs) await writeFile(ref, 'reference');
+            const { stdout } = await f.run('selfie', 'take', 'on a boat');
+            expect(await readFile(stdout.trim(), 'utf8')).toBe('new image');
+            const { args, input } = await f.trace();
+            expect(args.filter((_: string, i: number) => args[i - 1] === '--image').sort()).toEqual(refs.sort());
+            expect(input).toContain('on a boat');
+            expect(input).toContain('FACE and APPEARANCE');
+        } finally {
+            await f.close();
+        }
+    });
+
+    it('attaches the edit source and respects an explicit aspect ratio', async () => {
+        const f = await fixture();
+        try {
+            await writeFile(path.join(f.album, 'edit.png'), 'source');
+            await f.run('image', 'edit', '--aspect', '1:1', '.config/alma/selfies/edit.png', 'turn it blue');
+            const { args, input } = await f.trace();
+            expect(args[args.indexOf('--image') + 1]).toBe(path.join(f.album, 'edit.png'));
+            expect(input).toContain('1:1');
+            expect(input).toContain('Edit the attached image');
+        } finally {
+            await f.close();
+        }
+    });
+
+    it.each(['empty', 'failed', 'disabled', 'missing', 'uninstalled'])('fails closed when Codex is %s or has no usable result', async mode => {
+        const f = await fixture(mode);
+        try {
+            const refs = mode === 'missing' ? ['--reference', 'missing.jpg'] : [];
+            await expect(f.run('image', 'generate', 'a boat', ...refs)).rejects.toMatchObject({
+                code: 1,
+                stdout: '',
+                stderr: expect.stringContaining('Codex'),
+            });
+        } finally {
+            await f.close();
         }
     });
 });
