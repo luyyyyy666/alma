@@ -1932,10 +1932,11 @@ type TurnCompactPersist struct {
 // leaves the call to Node (Go cannot make it identically), else Error is
 // the call's failure.
 type TurnCompactSummary struct {
-	ID    string  `json:"id"`
-	Text  *string `json:"text,omitempty"`
-	Error string  `json:"error,omitempty"`
-	Node  bool    `json:"node,omitempty"`
+	Cancelled bool    `json:"cancelled,omitempty"`
+	ID        string  `json:"id"`
+	Text      *string `json:"text,omitempty"`
+	Error     string  `json:"error,omitempty"`
+	Node      bool    `json:"node,omitempty"`
 }
 
 // TurnCompactResponse is StepCompactionResult plus the updated state. Kind
@@ -1945,6 +1946,9 @@ type TurnCompactResponse struct {
 	Kind string `json:"kind"`
 	// "summarize" (C3): the summary call buildSummarizationRequest's
 	// arguments (PreviousSummary nil = none).
+	PrefixCount       int     `json:"prefixCount,omitempty"`
+	PersistedWork     string  `json:"persistedWork,omitempty"`
+	WireRatio         float64 `json:"wireRatio,omitempty"`
 	SummaryID         string  `json:"summaryId,omitempty"`
 	FormattedMessages string  `json:"formattedMessages,omitempty"`
 	PreviousSummary   *string `json:"previousSummary,omitempty"`
