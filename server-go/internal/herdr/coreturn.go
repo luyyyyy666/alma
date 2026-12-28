@@ -658,6 +658,9 @@ func ShowsChoice(screen string) bool {
 		if m == "" {
 			continue
 		}
+		if InputBoxBelow(raw, i) {
+			return false
+		}
 		// m ends in the label's first character: the label begins there.
 		_, last := lastRune(m)
 		prefix := m[:len(m)-last]

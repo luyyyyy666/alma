@@ -377,7 +377,7 @@ func (s *CoreSource) shellNow(id string, fresh bool) (*jsonx.Object, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.opts.Windows && statusAtShell(t) && liveLocal(t) {
+	if statusAtShell(t) && liveLocal(t) && shellMayHoldAgent(s.opts.Windows, t) {
 		s.awaitProcessList(fresh)
 	}
 	s.Status.DropLeftStatus([]*jsonx.Object{t})

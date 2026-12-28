@@ -150,6 +150,46 @@ final class PendingPromptTests: XCTestCase {
         XCTAssertTrue(PendingPrompt.screenDialog(dialog.joined(separator: "\n")))
     }
 
+    /// agy with active subagents / swarm rows under its input box while working:
+    /// the wrapped user message above the input box must never pop up as a bare menu.
+    func testAgySubagentsAndSwarmPanelUnderInputBoxIsNoDialog() {
+        let rule = String(repeating: "─", count: 100)
+        let head = [
+            String(repeating: "─", count: 60),
+            "> 选A，但是你要调整一下。首先，整个场景的质感还是没有像那个原推中那个视频的质感。",
+            "  一定的动感在的，比如说他抽完烟进入汽车，然后发动汽车把车开走。",
+            "",
+            "⣻ Calling MCP tool... 3s",
+        ]
+        let subagents = (head + [
+            rule, ">", rule,
+            "  ● Swarm(Cards)  coordinator: @desktop-ui … · 9 posts",
+            "  ● Agent(worker: ui)  Running command · 1m06s",
+            "  ↓ 1 more",
+            rule,
+            "esc to cancel                         accept-edits · Gemini Neon · xhigh · 2 subagents · /agents",
+        ]).joined(separator: "\n")
+        XCTAssertTrue(PendingPrompt.inputBoxShows(subagents))
+        XCTAssertFalse(PendingPrompt.screenDialog(subagents))
+        XCTAssertNil(PendingPrompt.parse(subagents))
+
+        // Defense-in-depth: even with an unfamiliar panel under the input box,
+        // a wrapped user message above the input box is never a bare menu.
+        let unknown = (head + [
+            rule, ">", rule,
+            "  Some future status panel line",
+            rule,
+            "esc to cancel                         accept-edits · Gemini Neon · xhigh",
+        ]).joined(separator: "\n")
+        XCTAssertNil(PendingPrompt.parse(unknown))
+
+        // A real dialog over a subagent panel is still recognized.
+        let dialog = ["⣿ Working...", rule, " Allow this?", " → Yes", "   No", rule, "  ● Agent(self: Runner)  Working · 12s", rule, " enter select · esc cancel"].joined(separator: "\n")
+        XCTAssertFalse(PendingPrompt.inputBoxShows(dialog))
+        XCTAssertTrue(PendingPrompt.screenDialog(dialog))
+        XCTAssertEqual(PendingPrompt.parse(dialog)?.options.count, 2)
+    }
+
     /// agy at work that herdr calls blocked (X: @Orz_C): the message sent
     /// last over its input box and the lines after it are no list.
     func testAgyWorkingSentMessageIsNoList() {

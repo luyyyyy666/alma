@@ -477,7 +477,7 @@ func (a *App) polStrudelBlock(c *ui.Context, b *markdown.CodeBlockView, code str
 				case playing:
 					ui.Icon(c, polSquare).Size(9.75, 9.75).TextColor(p.AccentForeground)
 				default:
-					ui.Icon(c, mdIcPlay).Size(13, 13).Margin(0, 0, 0, 1.625).TextColor(p.Foreground)
+					ui.Icon(c, mdIcPlay).Size(13, 13).TextColor(p.Foreground)
 				}
 			})
 			if btn.Clicked() && !loading && !b.Open {

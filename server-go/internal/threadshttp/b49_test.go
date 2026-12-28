@@ -2,6 +2,7 @@ package threadshttp
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -301,6 +302,15 @@ func TestB49ToolOutputsCleared(t *testing.T) {
 		{id: "a", role: "assistant", createdAt: at, meta: meta(`{}`), parts: parts, hasParts: true},
 		{id: "i", role: "assistant", createdAt: at, meta: meta(`{"isCompactionIndicator":true,"compactionSummary":"earlier","toolOutputsClearedThrough":"c2"}`), parts: text("Compacted"), hasParts: true},
 	}
+	// A newer boundary whose call is gone leaves the older one in force.
+	gone := effRow{id: "g", role: "assistant", createdAt: at, meta: meta(`{"toolOutputsClearedThrough":"c1_dup_4"}`), parts: text("on"), hasParts: true}
+	for _, rows := range [][]effRow{rows, append(slices.Clone(rows), gone)} {
+		b49ToolOutputsCleared(t, rows, parts)
+	}
+}
+
+func b49ToolOutputsCleared(t *testing.T, rows []effRow, parts []any) {
+	t.Helper()
 	msgs, err := buildEffective(rows, "UTC")
 	if err != nil {
 		t.Fatal(err)

@@ -2685,7 +2685,7 @@
       },
       "settleThread": {
         "label": "Bitti Olarak İşaretle ve Sonrakine Geç",
-        "description": "Açık konuyu Bitti olarak işaretle ve sonrakini aç; Bitti konusunda tekrar eski haline getirir"
+        "description": "Açık konuşmayı (ajan sohbeti de olabilir) Bitti olarak işaretle ve sonrakini aç; Bitti konuşmasında tekrar eski haline getirir"
       },
       "archiveConversation": {
         "label": "Konuşmayı Arşivle",
@@ -6860,12 +6860,24 @@
       "oldCore": "{{name}} üzerindeki Herdr Core çok eski. Alma orada güncelleyebilir.",
       "installAdd": "Yükle ve ekle",
       "updateAdd": "Güncelle ve ekle",
-      "unreachable": "{{name}} ile bağlantı kurulamıyor: {{error}}. “ssh {{name}}” komutunun şifre sormadan giriş yapıp yapmadığını kontrol edin.",
+      "unreachable": "{{name}} ile bağlantı kurulamıyor: {{error}}. “ssh {{name}}” komutunun terminalde çalıştığını kontrol edin.",
       "alreadyAdded": "Bu bilgisayar zaten eklenmiş.",
       "nameTaken": "Başka bir bilgisayar zaten bu adı kullanıyor.",
       "badName": "İsimde a–z harfleri, rakamlar, - _ ve . kullanın.",
       "noCore": "SSH'in bu bilgisayarda çalışan Herdr Core gerekiyor.",
-      "installFailed": "Herdr Core {{name}} üzerine yüklenemedi: {{error}}"
+      "installFailed": "Herdr Core {{name}} üzerine yüklenemedi: {{error}}",
+      "password": "Şifre",
+      "passwordOnce": "Bu bilgisayarın SSH anahtarını {{name}} üzerine koymak için bir kez kullanılır. Alma onu saklamaz.",
+      "newKey": "{{name}} ile ilk bağlantı. Anahtarı:",
+      "signInAdd": "Giriş yap ve ekle",
+      "trustAdd": "Güven ve ekle",
+      "wrongPassword": "{{name}} bu şifreyi kabul etmedi.",
+      "keysOnly": "{{name}} yalnızca SSH anahtarı kabul ediyor. Bu bilgisayarın SSH anahtarını oraya koyup yeniden ekleyin.",
+      "needsCode": "{{name}} şifreden fazlasını istiyor. Bu bilgisayarın SSH anahtarını oraya koyup yeniden ekleyin.",
+      "keyChanged": "{{name}} anahtarı bu bilgisayarın bildiğinden farklı. Yeniden kurulduysa eski anahtarı ~/.ssh/known_hosts dosyasından silip yeniden ekleyin.",
+      "keyLocked": "Bu bilgisayarın SSH anahtarı parolalı. Onu ssh-agent'a ekleyip yeniden deneyin.",
+      "keyFailed": "Bu bilgisayarın SSH anahtarı {{name}} üzerine konulamadı: {{error}}",
+      "keyRefused": "Bu bilgisayarın SSH anahtarı artık {{name}} üzerinde, ama hâlâ giriş yapılamıyor. Oradaki SSH ayarlarını kontrol edin."
     },
     "manage": {
       "title": "Bilgisayarlar",
@@ -6959,7 +6971,7 @@
       "showAll": "Tümünü göster",
       "allRead": "Her şey güncel",
       "workingSection": "Çalışıyor",
-      "settled": "Tamamlandı",
+      "settled": "Boşta",
       "groupByWorkspace": "Çalışma alanına göre grupla",
       "groupByStatus": "Duruma göre grupla",
       "wsStyle": "Çalışma alanı stili",
@@ -7455,6 +7467,7 @@
       "sessionShared": "Bu klasördeki başka bir {{name}} sekmesi, {{panes}}, aynı oturumu ({{thread}}) başlatmış olabilir, bu yüzden Alma hangi panele ait olduğunu tahmin etmeyecektir. Bu panele bir mesaj gönderin veya diğer sekmeyi kapatın ve Alma yanıt veren oturumu seçecektir.",
       "sessionNotStarted": "Bu panel açıldıktan sonra bu klasörde hiçbir {{name}} oturumu başlamadı.",
       "sessionUnknownAgent": "Alma bu panelin hangi {{name}} oturumunda olduğunu henüz söyleyemiyor.",
+      "sessionNotSaved": "Bu {{name}} --no-session ile başlatıldı; konuşmayı kaydetmediği için burada gösterilecek bir şey yok. Ekran görünümünü kullanın.",
       "sessionPane": "Panel {{pane}}",
       "sessionLookedIn": "{{dirs}}'de arandı",
       "commandOnTerminal": "Terminalde gösteriliyor",
@@ -7465,6 +7478,7 @@
       "queued_one": "Sıraya alındı",
       "queued_other": "{{count}} sıraya alındı",
       "sendQueuedNow": "Şimdi gönder",
+      "queuedTaken": "Ajan bu mesajı zaten aldı, artık değiştirilemez.",
       "sentWhileWorking": "Çalışırken gönderildi",
       "quote": "Alıntı",
       "recap": "Özet",
@@ -7689,6 +7703,13 @@
       "backToList": "Listeye dön",
       "moved": "Sonraya taşındı · {{when}}",
       "changeFailed": "Sonra güncellenemedi: {{error}}"
+    },
+    "done": {
+      "menu": "Bitti",
+      "section": "Bitti",
+      "back": "Listeye döndü",
+      "busy": "Bu sohbet henüz bitmedi",
+      "changeFailed": "Bitti güncellenemedi: {{error}}"
     },
     "widget": {
       "thisComputer": "bu bilgisayar",
@@ -8393,15 +8414,18 @@
     "room": {
       "roleLead": "Lider",
       "roleReviewer": "Rev",
-      "addMember": "+ Üye",
-      "done": "Bitti",
+      "members": "Üyeler",
+      "addToRoom": "Odaya ekle",
+      "removeMember": "{{name}} öğesini çıkar",
+      "modelOwn": "{{model}} · bu bota ayarlı",
+      "modelRoom": "{{model}} · odanın modeli",
+      "modelDefault": "{{model}} · varsayılan model",
       "resume": "Devam et",
       "pause": "Duraklat",
       "pausedByUser": "Kullanıcı tarafından duraklatıldı",
       "pausedReason": "Duraklatıldı: {{reason}}",
       "hideGoal": "Hedefi gizle",
-      "showGoal": "Hedefi göster",
-      "manageMembers": "Üyeleri yönet:"
+      "showGoal": "Hedefi göster"
     },
     "goal": {
       "title": "Hedef: {{title}}",

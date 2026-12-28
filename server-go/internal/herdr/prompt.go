@@ -691,8 +691,9 @@ func inputBoxBelow(lines []string, end int) bool {
 	return false
 }
 
-// agyTaskRe is AGY_TASK: a row of agy's background tasks.
-var agyTaskRe = lazyre.New(`^[●○◉◌•]` + jsS + `*\[[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?\]` + jsS)
+// agyTaskRe is AGY_TASK: a row of agy's panel under its input box (background
+// tasks, subagents, swarm status, or overflow "↓ 1 more").
+var agyTaskRe = lazyre.New(`^(?:[●○◉◌•](?:` + jsS + `|\[[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?\]` + jsS + `)|[↑↓]` + jsS + `+[0-9]+` + jsS + `+more\b)`)
 
 // underInputBox is underInputBox: the hint row h is the footer of the
 // agent's input box.
@@ -716,7 +717,7 @@ func underInputBox(lines []string, h int) bool {
 	}
 	for panels := 0; bottom >= 0 && panels < 3; panels++ {
 		top := -1
-		for i := bottom - 1; i >= 0 && bottom-i <= 10; i-- {
+		for i := bottom - 1; i >= 0 && bottom-i <= 16; i-- {
 			if isRule(trim(lines[i])) {
 				top = i
 				break

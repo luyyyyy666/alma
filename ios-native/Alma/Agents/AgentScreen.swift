@@ -1236,14 +1236,15 @@ struct PendingPrompt: Equatable, Sendable {
                 i -= 1
             }
         }
-        // agy draws its background tasks in a panel of their own between the
-        // input box and the footer ("● [22:47:17] sleep 40 running"): the box
-        // is the next one up (X: @Orz_C).
+        // agy draws its background tasks, subagents, and swarm status in a
+        // panel of their own between the input box and the footer ("● [22:47:17]
+        // sleep 40 running", "● Agent(...)", "● Swarm(...)", "↓ 1 more"): the
+        // box is the next one up.
         var panels = 0
         while bottom >= 0, panels < 3 {
             panels += 1
             var top = -1, i = bottom - 1
-            while i >= 0, bottom - i <= 10 {
+            while i >= 0, bottom - i <= 16 {
                 if isRule(lines[i].trimmingCharacters(in: frame)) {
                     top = i
                     break
@@ -1255,8 +1256,8 @@ struct PendingPrompt: Equatable, Sendable {
             for j in (top + 1)..<bottom {
                 let t = lines[j].trimmingCharacters(in: frame)
                 if t.isEmpty { continue }
-                // A row of agy's background tasks: "● [22:47:17] sleep 40 running".
-                if t.firstMatch(of: /^[●○◉◌•]\s*\[\d{1,2}:\d{2}(:\d{2})?\]\s/) != nil {
+                // A row of agy's panel under its input box (tasks, subagents, swarm, overflow).
+                if t.firstMatch(of: /^(?:[●○◉◌•](?:\s|\[\d{1,2}:\d{2}(:\d{2})?\]\s)|[↑↓]\s+\d+\s+more\b)/) != nil {
                     tasks = true
                     continue
                 }
@@ -1392,6 +1393,9 @@ struct PendingPrompt: Equatable, Sendable {
             }
             i += 1
         }
+        // A wrapped message above the agent's own input box is chat history,
+        // never a menu whose hints sit below the input box.
+        guard !inputBoxBelow(raw, last) else { return nil }
         var rows: [(i: Int, label: String, marked: Bool)] = []
         for i in first...last {
             if let r = row(i) {

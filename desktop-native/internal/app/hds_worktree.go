@@ -423,6 +423,7 @@ func (cr *hdsCreating) paneSt(a *App, sel hdsSel) *hdcPaneSt {
 }
 
 func (a *App) hdsSeedFresh(cr *hdsCreating, id string, worktree bool) {
+	artHdDockDrop(cr.host, id)
 	if cr.store.State().Snapshot.FindPane(id) != nil {
 		return
 	}
@@ -513,7 +514,6 @@ func (a *App) hdsCreate(cr *hdsCreating, worktree bool) {
 					}
 					d.focus = d.focus || here && cr.typing
 					d.err = err.Error()
-					a.artHdGuardNewChat("hd:"+cr.host+":"+id, here)
 					if here {
 						a.hdsReplace(herdr.PaneRoute(cr.host, id))
 						a.hdsFollowPane(cr.host, id)
@@ -576,9 +576,6 @@ func (a *App) hdsCreate(cr *hdsCreating, worktree bool) {
 						hdc.handCard(key, cr)
 					}
 				}
-			}
-			if lazy {
-				a.artHdGuardNewChat("hd:"+cr.host+":"+id, here)
 			}
 			if here {
 				a.hdsReplace(herdr.PaneRoute(cr.host, id))
@@ -779,6 +776,7 @@ func (a *App) hdsLazyHeader(c *ui.Context, p *theme.Palette, cr *hdsCreating, pa
 				ui.Text(c, pane.WorkspaceLabel).FontSize(13).LineHeight(16.25 / 13).TextColor(p.MutedForeground).Shrink(0).SingleLine()
 				ui.Text(c, "/").FontSize(12).TextColor(p.MutedForeground.Alpha(.5)).Shrink(0)
 			}
+			hdcHeaderAgentMark(c, p, pane)
 			ui.Text(c, pane.ConversationTitle()).FontSize(13).LineHeight(16.25 / 13).FontWeight(500).TextColor(p.Foreground).
 				SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 		})

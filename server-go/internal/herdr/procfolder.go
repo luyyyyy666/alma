@@ -47,7 +47,7 @@ func (s *CoreSource) followAgentFolders(local []*jsonx.Object) {
 // codexFolder is the folder a terminal's Codex files its thread under.
 func (s *CoreSessions) codexFolder(t *jsonx.Object) string {
 	argv := fgArgv(t)
-	if s.d.Windows && MachineOf(addressOf(t)) == "" && IsShellTerminal(t) {
+	if shellMayHoldAgent(s.d.Windows, t) {
 		if _, a, ok := s.d.Claude.AgentUnderShell(t); ok {
 			argv = a
 		}

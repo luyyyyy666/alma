@@ -538,7 +538,7 @@ func (a *App) msgStrudelBlock(dark bool) func(c *ui.Context, b *markdown.CodeBlo
 				if b.Open {
 					btn.Opacity(0.5)
 				}
-				btn.Children(func() { ui.Icon(c, mdIcPlay).Size(13, 13).Margin(0, 0, 0, 1.625).TextColor(p.Foreground) })
+				btn.Children(func() { ui.Icon(c, mdIcPlay).Size(13, 13).TextColor(p.Foreground) })
 				if btn.Clicked() && !b.Open {
 					a.msgOpenLiveCoding(code, true)
 				}

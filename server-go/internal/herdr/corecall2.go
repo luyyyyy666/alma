@@ -464,7 +464,7 @@ func (s *CoreSource) paneProcessInfo(pane string) (any, error) {
 	}
 	fg := objOf(t.Val("foreground"))
 	// (A distro's pids are its own: they name nothing in Windows's list.)
-	if s.opts.Windows && MachineOf(pane) == "" && IsShellTerminal(t) {
+	if shellMayHoldAgent(s.opts.Windows, t) {
 		// The agent under the shell is what runs in front of it.
 		s.awaitProcesses()
 		if pid, argv, ok := s.Claude.AgentUnderShell(t); ok {

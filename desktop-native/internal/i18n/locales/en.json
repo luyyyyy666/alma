@@ -2693,7 +2693,7 @@
             },
             "settleThread": {
                 "label": "Mark Done and Next",
-                "description": "Mark the open thread Done and open the next one; again on a Done thread puts it back"
+                "description": "Mark the open conversation Done, an agent chat too, and open the next one; again on a Done one puts it back"
             },
             "archiveConversation": {
                 "label": "Archive Conversation",
@@ -6893,12 +6893,24 @@
             "oldCore": "Herdr Core on {{name}} is too old. Alma can update it there.",
             "installAdd": "Install and add",
             "updateAdd": "Update and add",
-            "unreachable": "Can't reach {{name}}: {{error}}. Check that “ssh {{name}}” logs in without asking for a password.",
+            "unreachable": "Can't reach {{name}}: {{error}}. Check that “ssh {{name}}” works in a terminal.",
             "alreadyAdded": "That computer is already added.",
             "nameTaken": "Another computer already has that name.",
             "badName": "Use letters a–z, digits, - _ and . in the name.",
             "noCore": "SSH needs Herdr Core running on this computer.",
-            "installFailed": "Couldn't install Herdr Core on {{name}}: {{error}}"
+            "installFailed": "Couldn't install Herdr Core on {{name}}: {{error}}",
+            "password": "Password",
+            "passwordOnce": "Used once, to put this computer's SSH key on {{name}}. Alma doesn't keep it.",
+            "newKey": "First connection to {{name}}. Its key:",
+            "signInAdd": "Sign in and add",
+            "trustAdd": "Trust and add",
+            "wrongPassword": "{{name}} didn't take that password.",
+            "keysOnly": "{{name}} takes SSH keys only. Put this computer's SSH key there, then add it again.",
+            "needsCode": "{{name}} asks for more than a password. Put this computer's SSH key there, then add it again.",
+            "keyChanged": "The key of {{name}} isn't the one this computer knows. If it was set up anew, remove the old key from ~/.ssh/known_hosts, then add it again.",
+            "keyLocked": "This computer's SSH key has a passphrase. Add it to ssh-agent, then try again.",
+            "keyFailed": "Couldn't put this computer's SSH key on {{name}}: {{error}}",
+            "keyRefused": "This computer's SSH key is on {{name}} now, but it still isn't let in. Check the SSH settings there."
         },
         "manage": {
             "title": "Computers",
@@ -7491,6 +7503,7 @@
             "sessionShared": "Another {{name}} tab in this folder, {{panes}}, could have started the same session ({{thread}}), so Alma won't guess which pane it belongs to. Send a message in this pane, or close the other tab, and Alma will pick up the session that answers.",
             "sessionNotStarted": "No {{name}} session in this folder has started since this pane opened.",
             "sessionUnknownAgent": "Alma can't tell which {{name}} session this pane is in yet.",
+            "sessionNotSaved": "This {{name}} was started with --no-session, so it saves no conversation to show here. Use the screen view instead.",
             "sessionPane": "Pane {{pane}}",
             "sessionLookedIn": "Looked in {{dirs}}",
             "commandOnTerminal": "Shown on the terminal",
@@ -7501,6 +7514,7 @@
             "queued_one": "Queued",
             "queued_other": "{{count}} queued",
             "sendQueuedNow": "Send now",
+            "queuedTaken": "The agent already has this message, so it can't be changed any more.",
             "sentWhileWorking": "Sent while working",
             "quote": "Quote",
             "recap": "Recap",
@@ -7726,6 +7740,13 @@
             "backToList": "Back to list",
             "moved": "Moved to Later · {{when}}",
             "changeFailed": "Couldn't update Later: {{error}}"
+        },
+        "done": {
+            "menu": "Done",
+            "section": "Done",
+            "back": "Back in the list",
+            "busy": "This chat isn't finished yet",
+            "changeFailed": "Couldn't update Done: {{error}}"
         },
         "widget": {
             "thisComputer": "this computer",
@@ -8438,15 +8459,18 @@
         "room": {
             "roleLead": "Lead",
             "roleReviewer": "Rev",
-            "addMember": "+ Member",
-            "done": "Done",
+            "members": "Members",
+            "addToRoom": "Add to room",
+            "removeMember": "Remove {{name}}",
+            "modelOwn": "{{model}} · set on this bot",
+            "modelRoom": "{{model}} · the room's model",
+            "modelDefault": "{{model}} · default model",
             "resume": "Resume",
             "pause": "Pause",
             "pausedByUser": "Paused by user",
             "pausedReason": "Paused: {{reason}}",
             "hideGoal": "Hide Goal",
-            "showGoal": "Show Goal",
-            "manageMembers": "Manage members:"
+            "showGoal": "Show Goal"
         },
         "goal": {
             "title": "Goal: {{title}}",
@@ -8479,5 +8503,23 @@
             "autoMore": "{{a}}, {{b}} & {{n}} more",
             "create": "Create room"
         }
+    },
+    "cards": {
+        "untitled": "Interactive Card",
+        "shared": "Shared",
+        "openInBrowser": "Open in browser",
+        "openFailed": "Couldn't open card in browser",
+        "shareWebPage": "Share as web page",
+        "manageShare": "Manage shared link",
+        "linkCopied": "Link copied to clipboard",
+        "shareUpdated": "Updated shared page · Link copied",
+        "updateShare": "Update",
+        "expiresNever": "Never expires",
+        "expiresOn": "Expires {{date}}",
+        "ttlNever": "Never",
+        "expiryUpdated": "Link expiration updated",
+        "saveHtml": "Save HTML",
+        "stopSharing": "Stop sharing",
+        "unshared": "Stopped sharing"
     }
 }

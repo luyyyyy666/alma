@@ -241,8 +241,8 @@ export function inputBoxBelow(lines: string[], end: number): boolean {
     return false;
 }
 
-/** A row of agy's background tasks: "● [22:47:17] sleep 40 running". */
-const AGY_TASK = /^[●○◉◌•]\s*\[\d{1,2}:\d{2}(:\d{2})?\]\s/;
+/** A row of agy's panel under its input box: background tasks, subagents, swarm status, or overflow ("↓ 1 more"). */
+const AGY_TASK = /^(?:[●○◉◌•](?:\s|\[\d{1,2}:\d{2}(:\d{2})?\]\s)|[↑↓]\s+\d+\s+more\b)/;
 
 /**
  * Whether the hint row h is the footer of the agent's input box: a prompt (> or ❯) between two rules right
@@ -266,11 +266,12 @@ export function underInputBox(lines: string[], h: number): boolean {
             }
         }
     }
-    // agy draws its background tasks in a panel of their own between the input box and the footer
-    // ("● [22:47:17] sleep 40 running"): the box is the next one up (X: @Orz_C, two cron tasks running).
+    // agy draws its background tasks, subagents, and swarm status in a panel of their own between the
+    // input box and the footer ("● [22:47:17] sleep 40 running", "● Agent(...)", "● Swarm(...)", "↓ 1 more"):
+    // the box is the next one up.
     for (let panels = 0; bottom >= 0 && panels < 3; panels++) {
         let top = -1;
-        for (let i = bottom - 1; i >= 0 && bottom - i <= 10; i--) {
+        for (let i = bottom - 1; i >= 0 && bottom - i <= 16; i--) {
             if (isRule(trim(lines[i]))) {
                 top = i;
                 break;

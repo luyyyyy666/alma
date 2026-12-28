@@ -2645,7 +2645,7 @@
             },
             "settleThread": {
                 "label": "標記完成並前往下一個對話",
-                "description": "將目前對話標記為完成並開啟下一個；對已完成的對話再按一次則恢復"
+                "description": "將目前對話（包括 Agent 對話）標記為完成並開啟下一個；對已完成的對話再按一次則恢復"
             },
             "archiveConversation": {
                 "label": "封存對話",
@@ -7357,6 +7357,7 @@
             "sessionShared": "同一資料夾裡另一個 {{name}} 分頁（{{panes}}）也可能開啟了這個工作階段（{{thread}}），Alma 不會去猜它屬於哪個窗格。在這個窗格裡發則訊息，或關掉另一個分頁，Alma 就會認出回應的那個工作階段。",
             "sessionNotStarted": "這個窗格開啟之後，這個資料夾裡還沒有新的 {{name}} 工作階段。",
             "sessionUnknownAgent": "Alma 還無法確定這個窗格是哪個 {{name}} 工作階段。",
+            "sessionNotSaved": "這個 {{name}} 是用 --no-session 啟動的，不會儲存對話，這裡沒有內容可顯示，請使用螢幕檢視。",
             "sessionPane": "窗格 {{pane}}",
             "sessionLookedIn": "查詢位置：{{dirs}}",
             "commandOnTerminal": "已顯示在終端裡",
@@ -7367,6 +7368,7 @@
             "queued_one": "排隊中",
             "queued_other": "{{count}} 則排隊中",
             "sendQueuedNow": "立即傳送",
+            "queuedTaken": "智慧體已經收到這則訊息，無法再修改。",
             "sentWhileWorking": "在工作中傳送",
             "quote": "引用",
             "recap": "回顧",
@@ -7584,6 +7586,19 @@
             "resumeFailed": "無法繼續：{{error}}",
             "cancelFailed": "無法取消暫緩：{{error}}",
             "snoozeFailed": "無法暫緩：{{error}}"
+        },
+        "later": {
+            "menu": "稍後",
+            "backToList": "移回列表",
+            "moved": "已移到稍後 · {{when}}",
+            "changeFailed": "無法更新稍後狀態：{{error}}"
+        },
+        "done": {
+            "menu": "完成",
+            "section": "已完成",
+            "back": "已移回列表",
+            "busy": "這個對話還沒結束",
+            "changeFailed": "無法更新完成狀態：{{error}}"
         },
         "widget": {
             "thisComputer": "這台電腦",
@@ -8274,15 +8289,18 @@
         "room": {
             "roleLead": "主導",
             "roleReviewer": "審核",
-            "addMember": "+ 成員",
-            "done": "完成",
+            "members": "成員",
+            "addToRoom": "新增到房間",
+            "removeMember": "移除 {{name}}",
+            "modelOwn": "{{model}} · 該機器人自己的模型",
+            "modelRoom": "{{model}} · 房間的模型",
+            "modelDefault": "{{model}} · 預設模型",
             "resume": "繼續",
             "pause": "暫停",
             "pausedByUser": "已被使用者暫停",
             "pausedReason": "已暫停：{{reason}}",
             "hideGoal": "隱藏目標",
-            "showGoal": "顯示目標",
-            "manageMembers": "管理成員："
+            "showGoal": "顯示目標"
         },
         "goal": {
             "title": "目標：{{title}}",

@@ -106,6 +106,11 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
     /** Chats put off until later kept by the host (/api/herdr/later);
      *  null when the host is an older Alma without synced Later. */
     var later by mutableStateOf<Map<String, java.time.Instant>?>(null); private set
+    /** The chats marked Done and when, kept by the host (/api/herdr/done),
+     *  which brings each back once something happens in it; null when the
+     *  host is an older Alma without Done. Only a person marks a chat: an
+     *  agent that finished is `AgentStatus.Done`, another thing. */
+    var doneTabs by mutableStateOf<Map<String, java.time.Instant>?>(null); private set
     /** The agents a new tab can start on the computer (its
      *  /api/herdr/agents); null when it can't tell, or is an older Alma,
      *  and the menus list every kind. */
@@ -139,12 +144,19 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
      *  Settled with its dot (T3's quiet Completed), so scheduled checks
      *  finishing every few minutes don't bury Working. */
     val needsYou: List<HerdrPane>
-        get() = waitingOnYou(snapshot, handled)
+        get() = waitingOnYou(snapshot, handled, putAwayDone(snapshot))
 
     /** Finished chats not opened since, newest first: news, not requests,
      *  so they stay out of Needs You, but the queue walks them after it. */
     val doneUnread: List<HerdrPane>
-        get() = doneUnread(snapshot, readDone)
+        get() = doneUnread(snapshot, readDone, putAwayDone(snapshot))
+
+    /** The tabs of the chats marked Done, with those listed under them. */
+    internal fun putAwayDone(snapshot: HerdrSnapshot): Set<String> {
+        val done = doneTabs
+        if (done.isNullOrEmpty()) return emptySet()
+        return AgentAttention.away(done, AgentSwarmTeam.under(snapshot, swarms))
+    }
 
     /** What to go through next, one chat each: what waits on you, then
      *  finished chats not yet read. A question leaves once answered, a
@@ -610,6 +622,7 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
         loadPins()
         loadGroups()
         loadLater()
+        loadDone()
         scope.launch { loadAgents() }
         var wait = 1.0
         // A socket that just closed redials once straight away before the
@@ -719,6 +732,7 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
             "groups" -> j["groups"]?.obj?.let { takeGroups(it) }
             // Another phone or computer updated Later tabs.
             "later" -> takeLater(j)
+            "done" -> takeDone(j)
             // Moving the old herdr's chats into Herdr Core: on connect and as it goes.
             "migrate" -> HerdrMigration.from(j).let { if (it != migration) migration = it }
             "moved" -> HerdrMoved.from(j)?.let { takeMoved(it) }
@@ -1328,6 +1342,7 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
     private var pinsSeq = 0
     private var groupsSeq = 0
     private var laterSeq = 0
+    private var doneSeq = 0
     private var archiveSeq = 0
     /** Bumped to ask again before the minute is up. */
     private var prAsk = 0
@@ -1949,27 +1964,38 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
     }
 
     private fun takeLater(json: JsonValue?): Boolean {
-        val raw = json?.get("tabs")?.obj ?: return false
+        later = tabDates(json) ?: return false
+        return true
+    }
+
+    /** The host's map of tabs to unix ms. */
+    private fun tabDates(json: JsonValue?): Map<String, java.time.Instant>? {
+        val raw = json?.get("tabs")?.obj ?: return null
         val next = LinkedHashMap<String, java.time.Instant>(raw.size)
         for ((tabId, value) in raw) {
             val tid = tabId.trim()
             val ms = value.double?.takeIf { it.isFinite() && it > 0.0 } ?: continue
             if (tid.isNotEmpty()) next[tid] = java.time.Instant.ofEpochMilli(kotlin.math.round(ms).toLong())
         }
-        later = next
-        return true
+        return next
     }
 
     fun setLater(tabId: String, until: java.time.Instant?) {
         val prev = later ?: return
         laterSeq += 1
         later = if (until != null) prev + (tabId to until) else prev - tabId
+        // Put off, it is Done no longer: the host does the same.
+        val marked = until != null && doneTabs?.containsKey(tabId) == true
+        if (marked) {
+            doneSeq += 1
+            doneTabs = doneTabs.orEmpty() - tabId
+        }
         val body = if (until != null) {
             JsonValue.of("tab" to tabId, "until" to until.toEpochMilli())
         } else {
             JsonValue.of("tab" to tabId, "until" to null)
         }
-        putLater(body, rollback = prev)
+        putLater(body, rollback = prev, marked = marked)
     }
 
     fun setAllLater(tabs: Map<String, java.time.Instant>) {
@@ -1981,7 +2007,7 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
         putLater(JsonValue.of("tabs" to map), rollback = prev)
     }
 
-    private fun putLater(body: JsonValue, rollback: Map<String, java.time.Instant>? = null) {
+    private fun putLater(body: JsonValue, rollback: Map<String, java.time.Instant>? = null, marked: Boolean = false) {
         val seq = laterSeq
         scope.launch {
             val r = try { backend.put("/api/herdr/later", body) } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
@@ -1991,7 +2017,54 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
             } else {
                 if (rollback != null && seq == laterSeq) later = rollback
                 loadLater()
+                if (marked) loadDone()
             }
+        }
+    }
+
+    private suspend fun loadDone() {
+        val seq = ++doneSeq
+        val r = try { backend.get("/api/herdr/done") } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
+        if (seq != doneSeq) return
+        r?.takeIf { it.isOK }?.json?.let { takeDone(it) }
+    }
+
+    private fun takeDone(json: JsonValue?): Boolean {
+        doneTabs = tabDates(json) ?: return false
+        return true
+    }
+
+    /** Dev only: the stand-in computer keeps these marks. */
+    internal fun devDone(tabs: Map<String, java.time.Instant>) { doneTabs = tabs }
+
+    /** Marks a chat Done on the computer, or puts it back in the list. `at`
+     *  gives back a mark it had before (an undo). A chat marked Done is put
+     *  off no longer. The computer won't take one that works or asks. */
+    suspend fun setDone(tabId: String, done: Boolean, at: java.time.Instant? = null) {
+        val prev = doneTabs
+        val put = later?.get(tabId)
+        val seq = ++doneSeq
+        doneTabs = if (done) prev.orEmpty() + (tabId to (at ?: java.time.Instant.now())) else prev.orEmpty() - tabId
+        if (done && put != null) {
+            laterSeq += 1
+            later = later.orEmpty() - tabId
+        }
+        try {
+            val r = backend.put("/api/herdr/done", JsonValue.of("tab" to tabId, "done" to (if (done && at != null) at.toEpochMilli() else done)))
+            val json = r.json
+            if (!r.isOK || json?.get("tabs")?.obj == null) {
+                if (json?.get("error")?.get("code")?.string == "busy") throw AgentError(L10n.tr("This chat isn't finished yet"))
+                throw AgentError(L10n.tr("The computer answered with HTTP ${r.status}."))
+            }
+            if (seq == doneSeq) takeDone(json)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (seq == doneSeq) doneTabs = prev
+            if (done && put != null) later = later.orEmpty() + (tabId to put)
+            loadDone()
+            if (done && put != null) loadLater()
+            throw e
         }
     }
 
@@ -2255,9 +2328,9 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
             "The CI checks are failing on PR #${pr.number}. Find the failed run with `gh pr checks ${pr.number}` and read its log with `gh run view <run-id> --log-failed`, fix what broke, then commit and push to this branch."
 
         /** Finished agents not opened since, newest first. */
-        internal fun doneUnread(snapshot: HerdrSnapshot, readDone: Set<String>): List<HerdrPane> =
+        internal fun doneUnread(snapshot: HerdrSnapshot, readDone: Set<String>, away: Set<String> = emptySet()): List<HerdrPane> =
             snapshot.panes
-                .filter { it.agent != null && it.agentStatus == AgentStatus.Done && it.id !in readDone }
+                .filter { it.agent != null && it.agentStatus == AgentStatus.Done && it.id !in readDone && it.tabID !in away }
                 .sortedByDescending { it.lastActive ?: java.time.Instant.MIN }
 
         /** Needs You, then the finished chats not yet read: one pane a tab. */
@@ -2279,10 +2352,11 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
         }
 
         /** Needs You out of a snapshot: every question and the agents that
-         *  quit, less a finished agent and what was handled. */
-        internal fun waitingOnYou(snapshot: HerdrSnapshot, handled: Set<String>): List<HerdrPane> =
+         *  quit, less a finished agent, what was handled and `away`, the
+         *  chats marked Done: the host takes one out as soon as it asks. */
+        internal fun waitingOnYou(snapshot: HerdrSnapshot, handled: Set<String>, away: Set<String> = emptySet()): List<HerdrPane> =
             snapshot.needsYou.filter { pane ->
-                if (pane.agent != null && pane.agentStatus == AgentStatus.Done) false
+                if (pane.agent != null && pane.agentStatus == AgentStatus.Done || pane.tabID in away) false
                 else pane.attentionKey?.let { it !in handled } ?: true
             }
 
@@ -3046,6 +3120,9 @@ class AgentChatModel(val paneID: String, private val cache: AgentCache? = null) 
      *  read anew with it, so it has what the queue let go of. */
     internal fun applyQueued(list: List<HerdrQueuedMessage>, now: Long = nowMs(), fresh: Boolean = false) {
         saidQueued = list
+        // The queue is empty a moment before its words are here: what waits
+        // stays until then, or they would be nowhere.
+        if (takingBack && !fresh) return
         val (told, taken) = herdrUntaken(list, takenIn, now)
         takenIn = taken
         val was = queued
@@ -3116,15 +3193,40 @@ class AgentChatModel(val paneID: String, private val cache: AgentCache? = null) 
         val gone = if (exact) setOf(q.id) else setOf(q.id) + queued.filter { it.id in letGo && herdrSendKey(it.text) in words }.map { it.id }
         queued = queued.filter { it.id !in gone }
         sentAs = sentAs - gone + (item.id to key)
-        if (q.id !in letGo) {
-            val now = nowMs()
-            val had = saidQueued.count { herdrSendKey(it.text) == words } - takenIn.count { it.words == words && it.until > now }
-            takenIn = takenIn + HerdrTakenIn(words, had, now + HerdrTakenIn.HOLD_MS)
-        }
+        if (q.id !in letGo) isOut(words, HerdrTakenIn.HOLD_MS)
         letGo = letGo - gone
         settleAt()
         leftQueue(key, item)
         return true
+    }
+
+    /** One of these words is out of the queue, whatever the computer still
+     *  says of it for a moment. */
+    private fun isOut(words: String, hold: Long) {
+        val now = nowMs()
+        val had = saidQueued.count { herdrSendKey(it.text) == words } - takenIn.count { it.words == words && it.until > now }
+        // Said to be out already: the next with these words is a new one.
+        if (had > 0) takenIn = takenIn + HerdrTakenIn(words, had, now + hold)
+    }
+
+    /** The agent is asked for its queue back (AgentQueueEdit.kt). */
+    private var takingBack = false
+
+    /** What waits stays on the page until [tookBack]. */
+    fun takeBack() { takingBack = true }
+
+    /** The agent answered. [gave]: the words are about to be the field's, and
+     *  what waited goes there. */
+    fun tookBack(gave: Boolean) {
+        takingBack = false
+        if (gave) {
+            val back = queued.filter { it.id !in letGo }
+            // Several come back as one: there is no one place each goes to.
+            back.singleOrNull()?.let { handover.leave(BubbleHandover.Spot(BubbleHandover.Place.Queue, chipKey(it.id)), it.text, back = true, flight) }
+            for (q in back) isOut(herdrSendKey(q.text), 3_000)
+            queued = queued - back.toSet()
+        }
+        applyQueued(saidQueued)
     }
 
     private fun leftQueue(key: String, item: HerdrChatItem) {

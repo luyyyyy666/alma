@@ -256,6 +256,7 @@ func (h *Host) Model(ctx context.Context, p *nodebridge.TurnPrepareResponse, too
 		return nil, err
 	}
 	h.mgr.SetSessionModel(p.ThreadID, p.ProviderID, p.ModelID)
+	m.ExpectSystemPrompt(p.SystemPrompt)
 	if _, err := m.InitSession(ctx, tools); err != nil {
 		// An agent that could not start: the turn says so, it does not
 		// wait (Discord: tovelo).

@@ -57,6 +57,8 @@ type CoreSourceOptions struct {
 	MirrorDir string
 	// AskStart asks when a pi process began (AskPiStart).
 	AskStart func(windows bool, pid float64) (string, bool)
+	// ProcessEnv is CoreSessionsDeps' ProcessEnv; nil reads none.
+	ProcessEnv func(pid int, names ...string) map[string]string
 	// Go runs what Node does once a promise settles; nil: a goroutine.
 	Go func(func())
 	// Alive is process.kill(pid, 0) succeeding; nil: herdrtranscript.PidAlive.
@@ -238,9 +240,10 @@ func NewCoreSource(client CoreCaller, opts CoreSourceOptions) *CoreSource {
 				s.Sessions.PiStartAnswer(pid, out, failed)
 			})
 		},
-		Label:    label,
-		PidAlive: pidAlive,
-		Now:      opts.Now,
+		Label:      label,
+		PidAlive:   pidAlive,
+		ProcessEnv: opts.ProcessEnv,
+		Now:        opts.Now,
 	})
 	s.Status = NewCoreStatus(CoreStatusDeps{
 		Home:     s.home,
@@ -765,7 +768,7 @@ func (s *CoreSource) notePermissionModes(terminals []*jsonx.Object) {
 			}
 		}
 		var argv []string
-		if s.opts.Windows && MachineOf(addr) == "" && IsShellTerminal(t) {
+		if shellMayHoldAgent(s.opts.Windows, t) {
 			// A list from before the agent was started again still has the
 			// one it replaced (alma-releases#1114).
 			s.mu.Lock()

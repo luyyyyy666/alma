@@ -111,6 +111,9 @@ type Service struct {
 	// a thread that exists, with the body's model ("" none): the status and
 	// answer, or why it stays Node's. nil = Node's.
 	CompactManual func(ctx context.Context, threadID, model string) (status int, answer *jsonx.Object, why string)
+	// SnapshotWidget persists an HTML file + companion local assets into the
+	// local cards store for POST /api/threads/:threadId/send-widget.
+	SnapshotWidget func(ctx context.Context, threadID, existingID, filePath, title, desc string, assets []string) (cardID string, version int, finalTitle, finalDesc, rewrittenHTML string, err error)
 	// GoOwned (B26, ALMA_GO_TURNS=1): a Go turn owns the thread's running
 	// generation (Go writes its rows), so GET /api/threads/:id is served
 	// here while it generates. nil = such a read defers to Node.
@@ -285,6 +288,7 @@ func Register(r *router.Registry, s *Service) {
 	r.Handle(http.MethodPost, "/api/messages/:messageId/switch-version", Group, true, s.switchVersion)
 	r.Handle(http.MethodDelete, "/api/messages/:messageId", Group, false, s.deleteMessage)
 	registerDedupe(r, s)
+	registerSideChats(r, s)
 	registerB8(r, s)
 	registerSearch(r, s)
 	registerMessageSearch(r, s)
@@ -1419,6 +1423,10 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, body []byte, ov
 			}
 			if sideChat != nil {
 				meta.Set(sidechat.Key, sideChat)
+				if parent := sidechat.AgentParent(sideChat); parent != "" {
+					run, _ := sidechat.Asked(in.Val(sidechat.RecordKey))
+					meta.Set(sidechat.RecordKey, sidechat.Record(parent, 0, run))
+				}
 			}
 			if fromLeadID != "" && fromLeadID != id {
 				meta.Set("leadParentId", fromLeadID)
@@ -1448,13 +1456,13 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, body []byte, ov
 
 // parseSideChat is chat_threads.metadata.sideChat: the coding agent's
 // session a side chat was opened beside, {host, pane, session, agent, cwd,
-// title} (package sidechat). nil without a pane.
+// title, away} (package sidechat). nil without a pane.
 func parseSideChat(v any) *jsonx.Object {
 	o, ok := v.(*jsonx.Object)
 	if !ok || o == nil {
 		return nil
 	}
-	out := jsonx.NewRecord(6)
+	out := jsonx.NewRecord(7)
 	for _, k := range []string{"host", "pane", "session", "agent", "cwd", "title"} {
 		s, _ := o.Val(k).(string)
 		s = strings.TrimSpace(strings.Map(func(r rune) rune {
@@ -1470,6 +1478,9 @@ func parseSideChat(v any) *jsonx.Object {
 			continue
 		}
 		out.Set(k, s)
+	}
+	if o.Val("away") == true { // on another computer, whose files are not here
+		out.Set("away", true)
 	}
 	return out
 }
